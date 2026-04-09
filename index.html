@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>栄養成分チェッカー</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+      background: #f0f4f8;
+      color: #1a202c;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #2d6a4f 0%, #40916c 100%);
+      color: #fff;
+      padding: 28px 24px 24px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    header h1 { font-size: 1.7rem; font-weight: 700; letter-spacing: 0.04em; }
+    header p  { font-size: 0.82rem; margin-top: 6px; opacity: 0.85; }
+
+    .container { max-width: 720px; margin: 0 auto; padding: 28px 16px 60px; }
+
+    .search-box {
+      background: #fff;
+      border-radius: 14px;
+      padding: 22px 22px 18px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 22px;
+    }
+    .search-box label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 8px; color: #2d6a4f; }
+
+    .input-row { display: flex; gap: 10px; }
+    .input-row input[type="text"] {
+      flex: 1;
+      padding: 11px 14px;
+      border: 2px solid #d0e8d8;
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .input-row input[type="text"]:focus { border-color: #40916c; }
+
+    .qty-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    .qty-row label { font-size: 0.85rem; color: #555; white-space: nowrap; }
+    .qty-row input[type="number"] {
+      width: 90px; padding: 8px 10px; border: 2px solid #d0e8d8;
+      border-radius: 8px; font-size: 0.95rem; outline: none;
+      transition: border-color 0.2s;
+    }
+    .qty-row input[type="number"]:focus { border-color: #40916c; }
+    .qty-row span { font-size: 0.85rem; color: #555; }
+
+    button.search-btn {
+      background: #40916c;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button.search-btn:hover  { background: #2d6a4f; }
+    button.search-btn:active { transform: scale(0.97); }
+
+    /* Suggestions */
+    .suggestions {
+      list-style: none;
+      background: #fff;
+      border: 1px solid #c8e0d0;
+      border-radius: 10px;
+      margin-top: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.1);
+      position: relative;
+      z-index: 10;
+    }
+    .suggestions li {
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 0.93rem;
+      border-bottom: 1px solid #f0f4f0;
+      transition: background 0.15s;
+    }
+    .suggestions li:last-child { border-bottom: none; }
+    .suggestions li:hover { background: #e8f5ee; }
+    .suggestions li .category { font-size: 0.75rem; color: #888; margin-left: 6px; }
+    .hidden { display: none; }
+
+    /* Result card */
+    .result-card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .result-header { margin-bottom: 18px; }
+    .result-header h2 { font-size: 1.35rem; font-weight: 700; color: #1a4731; }
+    .result-header .meta { font-size: 0.8rem; color: #777; margin-top: 4px; }
+    .result-header .qty-note { font-size: 0.85rem; color: #40916c; font-weight: 600; margin-top: 2px; }
+
+    /* Energy highlight */
+    .energy-box {
+      background: linear-gradient(135deg, #2d6a4f 0%, #52b788 100%);
+      color: #fff;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .energy-box .label { font-size: 0.9rem; opacity: 0.9; }
+    .energy-box .value { font-size: 2rem; font-weight: 700; }
+    .energy-box .unit  { font-size: 0.85rem; opacity: 0.85; margin-top: 4px; }
+
+    /* Macros */
+    .macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+    .macro-item {
+      background: #f0f9f4;
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+      border: 1px solid #c8e6d4;
+    }
+    .macro-item .m-label { font-size: 0.75rem; color: #555; }
+    .macro-item .m-value { font-size: 1.25rem; font-weight: 700; color: #1a4731; margin: 4px 0 2px; }
+    .macro-item .m-unit  { font-size: 0.72rem; color: #888; }
+
+    /* Micro table */
+    .micro-title { font-size: 0.85rem; font-weight: 700; color: #2d6a4f; margin-bottom: 10px; border-bottom: 2px solid #c8e6d4; padding-bottom: 6px; }
+    .micro-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .micro-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fbf9;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+    .micro-item .mi-name  { color: #444; }
+    .micro-item .mi-value { font-weight: 600; color: #1a4731; }
+
+    /* Fiber / salt */
+    .extra-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .extra-item {
+      background: #fffbea;
+      border: 1px solid #f0e0a0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+    .extra-item .ei-name  { color: #666; }
+    .extra-item .ei-value { font-weight: 600; color: #7a5c00; }
+
+    .not-found {
+      text-align: center;
+      padding: 36px 20px;
+      color: #888;
+      font-size: 0.95rem;
+    }
+    .not-found strong { color: #555; }
+
+    footer { text-align: center; margin-top: 36px; font-size: 0.75rem; color: #aaa; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>栄養成分チェッカー</h1>
+  <p>日本食品標準成分表増補2023年版準拠</p>
+</header>
+
+<div class="container">
+  <div class="search-box">
+    <label for="foodInput">食品名を入力してください</label>
+    <div class="input-row">
+      <input type="text" id="foodInput" placeholder="例：白米、鶏胸肉、ほうれん草…" autocomplete="off">
+      <button class="search-btn" onclick="doSearch()">検索</button>
+    </div>
+    <ul class="suggestions hidden" id="suggestions"></ul>
+    <div class="qty-row">
+      <label for="grams">量：</label>
+      <input type="number" id="grams" value="100" min="1" max="9999">
+      <span>g</span>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<footer>
+  ※ 数値は日本食品標準成分表増補2023年版に基づき100g当たりの値を使用しています<br>
+  ※ 微量栄養素の「—」は未測定または微量を示します
+</footer>
+
+<script>
+// ─────────────────────────────────────────────
+// 食品データ（日本食品標準成分表増補2023年版）
+// 各値は100g当たり
+// energy:kcal, water:g, protein:g, fat:g, carbs:g, fiber:g, salt:g
+// calcium:mg, iron:mg, vitA:μg(RAE), vitB1:mg, vitB2:mg, vitC:mg, vitD:μg
+// ─────────────────────────────────────────────
+const FOODS = [
+  // ── 穀類 ──
+  { name:"白米（炊いたご飯）", alias:["ご飯","ごはん","白飯"], category:"穀類",
+    energy:156, water:60.0, protein:2.5, fat:0.3, carbs:37.1, fiber:0.3, salt:0,
+    calcium:3, iron:0.1, vitA:0, vitB1:0.02, vitB2:0.01, vitC:0, vitD:0 },
+  { name:"玄米（炊いたご飯）", alias:["玄米ご飯","玄米飯"], category:"穀類",
+    energy:152, water:60.0, protein:2.8, fat:1.0, carbs:35.6, fiber:1.4, salt:0,
+    calcium:7, iron:0.6, vitA:0, vitB1:0.16, vitB2:0.02, vitC:0, vitD:0 },
+  { name:"食パン", alias:["トースト","白パン"], category:"穀類",
+    energy:248, water:38.0, protein:8.9, fat:4.1, carbs:46.7, fiber:2.3, salt:1.2,
+    calcium:29, iron:0.5, vitA:0, vitB1:0.07, vitB2:0.05, vitC:0, vitD:0 },
+  { name:"うどん（ゆで）", alias:["うどん"], category:"穀類",
+    energy:95, water:75.0, protein:2.6, fat:0.4, carbs:20.8, fiber:0.8, salt:0.3,
+    calcium:9, iron:0.2, vitA:0, vitB1:0.02, vitB2:0.01, vitC:0, vitD:0 },
+  { name:"そば（ゆで）", alias:["そば"], category:"穀類",
+    energy:130, water:68.0, protein:4.8, fat:1.0, carbs:26.0, fiber:2.0, salt:0,
+    calcium:14, iron:0.8, vitA:0, vitB1:0.05, vitB2:0.03, vitC:0, vitD:0 },
+  { name:"スパゲッティ（乾燥）", alias:["パスタ","スパゲティ"], category:"穀類",
+    energy:347, water:11.3, protein:12.9, fat:1.8, carbs:72.2, fiber:5.4, salt:0,
+    calcium:17, iron:1.4, vitA:0, vitB1:0.19, vitB2:0.06, vitC:0, vitD:0 },
+  { name:"スパゲッティ（ゆで）", alias:["ゆでパスタ"], category:"穀類",
+    energy:150, water:65.0, protein:5.2, fat:0.9, carbs:30.3, fiber:3.0, salt:0,
+    calcium:7, iron:0.6, vitA:0, vitB1:0.06, vitB2:0.02, vitC:0, vitD:0 },
+  { name:"コーンフレーク", alias:["シリアル"], category:"穀類",
+    energy:380, water:4.5, protein:7.8, fat:1.7, carbs:83.6, fiber:2.4, salt:1.3,
+    calcium:1, iron:0.8, vitA:0, vitB1:0.15, vitB2:0.05, vitC:0, vitD:0 },
+  { name:"もち", alias:["餅","お餅"], category:"穀類",
+    energy:223, water:44.5, protein:4.0, fat:0.6, carbs:50.8, fiber:0.5, salt:0,
+    calcium:4, iron:0.2, vitA:0, vitB1:0.04, vitB2:0.01, vitC:0, vitD:0 },
+
+  // ── 肉類 ──
+  { name:"鶏むね肉（皮なし）", alias:["鶏胸肉","チキン","とり肉"], category:"肉類",
+    energy:108, water:75.1, protein:23.3, fat:1.9, carbs:0, fiber:0, salt:0.1,
+    calcium:4, iron:0.3, vitA:5, vitB1:0.09, vitB2:0.1, vitC:3, vitD:0.1 },
+  { name:"鶏もも肉（皮なし）", alias:["鶏腿肉","もも肉"], category:"肉類",
+    energy:127, water:73.2, protein:19.0, fat:5.0, carbs:0, fiber:0, salt:0.2,
+    calcium:5, iron:0.6, vitA:10, vitB1:0.1, vitB2:0.15, vitC:3, vitD:0.2 },
+  { name:"鶏もも肉（皮付き）", alias:["鶏腿皮付き"], category:"肉類",
+    energy:190, water:68.5, protein:16.6, fat:14.2, carbs:0, fiber:0, salt:0.2,
+    calcium:5, iron:0.6, vitA:32, vitB1:0.08, vitB2:0.13, vitC:2, vitD:0.4 },
+  { name:"豚ロース", alias:["ロース肉","豚ロース肉"], category:"肉類",
+    energy:248, water:60.4, protein:19.3, fat:19.2, carbs:0.2, fiber:0, salt:0.1,
+    calcium:4, iron:0.5, vitA:4, vitB1:0.8, vitB2:0.17, vitC:1, vitD:0.6 },
+  { name:"豚バラ", alias:["豚バラ肉","三枚肉"], category:"肉類",
+    energy:395, water:49.4, protein:14.4, fat:35.4, carbs:0.1, fiber:0, salt:0.1,
+    calcium:4, iron:0.4, vitA:5, vitB1:0.51, vitB2:0.12, vitC:1, vitD:0.8 },
+  { name:"豚ヒレ", alias:["ヒレ肉","豚ヒレ肉"], category:"肉類",
+    energy:115, water:72.1, protein:22.2, fat:3.7, carbs:0.3, fiber:0, salt:0.1,
+    calcium:4, iron:0.9, vitA:2, vitB1:1.32, vitB2:0.25, vitC:2, vitD:0.3 },
+  { name:"牛サーロイン（国産）", alias:["サーロイン","ステーキ"], category:"肉類",
+    energy:317, water:57.7, protein:17.4, fat:27.9, carbs:0.3, fiber:0, salt:0.1,
+    calcium:4, iron:1.4, vitA:7, vitB1:0.08, vitB2:0.12, vitC:1, vitD:0.5 },
+  { name:"牛もも肉（国産）", alias:["牛もも","牛赤身"], category:"肉類",
+    energy:182, water:67.0, protein:21.3, fat:10.7, carbs:0.4, fiber:0, salt:0.1,
+    calcium:4, iron:2.5, vitA:6, vitB1:0.1, vitB2:0.2, vitC:1, vitD:0.3 },
+  { name:"牛ひき肉", alias:["挽き肉","ミンチ","ひき肉"], category:"肉類",
+    energy:224, water:64.4, protein:17.1, fat:17.0, carbs:0.3, fiber:0, salt:0.2,
+    calcium:6, iron:2.4, vitA:6, vitB1:0.07, vitB2:0.18, vitC:1, vitD:0.4 },
+  { name:"ベーコン", alias:["培根"], category:"肉類",
+    energy:400, water:45.0, protein:15.0, fat:38.8, carbs:0.3, fiber:0, salt:2.0,
+    calcium:5, iron:0.5, vitA:15, vitB1:0.47, vitB2:0.15, vitC:50, vitD:1.2 },
+  { name:"ウインナーソーセージ", alias:["ウインナー","ソーセージ"], category:"肉類",
+    energy:319, water:53.4, protein:11.5, fat:30.6, carbs:3.3, fiber:0, salt:1.9,
+    calcium:11, iron:0.9, vitA:12, vitB1:0.21, vitB2:0.1, vitC:20, vitD:0.7 },
+
+  // ── 魚介類 ──
+  { name:"まぐろ赤身", alias:["マグロ","本マグロ","ツナ（生）"], category:"魚介類",
+    energy:115, water:72.2, protein:26.4, fat:1.4, carbs:0.1, fiber:0, salt:0.1,
+    calcium:5, iron:1.1, vitA:83, vitB1:0.1, vitB2:0.05, vitC:2, vitD:5 },
+  { name:"まぐろトロ", alias:["大トロ","中トロ","トロ"], category:"魚介類",
+    energy:308, water:55.4, protein:20.1, fat:27.5, carbs:0.1, fiber:0, salt:0.1,
+    calcium:5, iron:1.6, vitA:83, vitB1:0.09, vitB2:0.07, vitC:2, vitD:18 },
+  { name:"さけ（生）", alias:["鮭","サーモン","シャケ"], category:"魚介類",
+    energy:133, water:72.3, protein:22.3, fat:4.1, carbs:0.1, fiber:0, salt:0.2,
+    calcium:14, iron:0.5, vitA:11, vitB1:0.15, vitB2:0.21, vitC:1, vitD:32 },
+  { name:"さんま（生）", alias:["秋刀魚","サンマ"], category:"魚介類",
+    energy:287, water:55.8, protein:18.1, fat:24.6, carbs:0.1, fiber:0, salt:0.3,
+    calcium:28, iron:1.4, vitA:13, vitB1:0.01, vitB2:0.26, vitC:0, vitD:16 },
+  { name:"あじ（生）", alias:["鯵","アジ"], category:"魚介類",
+    energy:112, water:75.1, protein:19.7, fat:4.5, carbs:0.1, fiber:0, salt:0.3,
+    calcium:66, iron:0.7, vitA:7, vitB1:0.13, vitB2:0.2, vitC:0, vitD:8.9 },
+  { name:"さば（生）", alias:["鯖","サバ"], category:"魚介類",
+    energy:211, water:62.1, protein:20.6, fat:16.8, carbs:0.3, fiber:0, salt:0.3,
+    calcium:6, iron:1.2, vitA:37, vitB1:0.21, vitB2:0.31, vitC:2, vitD:5.1 },
+  { name:"ぶり（生）", alias:["鰤","ブリ","はまち"], category:"魚介類",
+    energy:222, water:59.6, protein:21.4, fat:17.6, carbs:0.3, fiber:0, salt:0.1,
+    calcium:5, iron:1.3, vitA:50, vitB1:0.23, vitB2:0.36, vitC:2, vitD:8 },
+  { name:"えび（バナメイえび）", alias:["エビ","海老","バナメイ"], category:"魚介類",
+    energy:82, water:79.6, protein:19.6, fat:0.5, carbs:0, fiber:0, salt:0.5,
+    calcium:67, iron:0.5, vitA:4, vitB1:0.04, vitB2:0.03, vitC:0, vitD:0 },
+  { name:"いか（生）", alias:["イカ","烏賊"], category:"魚介類",
+    energy:76, water:80.2, protein:17.9, fat:0.8, carbs:0.1, fiber:0, salt:0.5,
+    calcium:11, iron:0.1, vitA:13, vitB1:0.06, vitB2:0.04, vitC:1, vitD:0 },
+  { name:"たこ（生）", alias:["タコ","蛸"], category:"魚介類",
+    energy:70, water:81.1, protein:16.4, fat:0.7, carbs:0.1, fiber:0, salt:0.7,
+    calcium:16, iron:0.6, vitA:10, vitB1:0.03, vitB2:0.09, vitC:1, vitD:0 },
+  { name:"かつお（生）", alias:["鰹","カツオ"], category:"魚介類",
+    energy:108, water:72.2, protein:25.8, fat:0.5, carbs:0.1, fiber:0, salt:0.1,
+    calcium:11, iron:1.9, vitA:5, vitB1:0.13, vitB2:0.17, vitC:1, vitD:4 },
+  { name:"しじみ", alias:["蜆","シジミ"], category:"魚介類",
+    energy:54, water:86.0, protein:7.5, fat:1.5, carbs:4.5, fiber:0, salt:0.4,
+    calcium:240, iron:8.3, vitA:88, vitB1:0.02, vitB2:0.44, vitC:0, vitD:0 },
+
+  // ── 卵類 ──
+  { name:"鶏卵（全卵）", alias:["たまご","卵","玉子","生卵"], category:"卵類",
+    energy:142, water:75.5, protein:12.2, fat:10.2, carbs:0.4, fiber:0, salt:0.4,
+    calcium:46, iron:1.5, vitA:150, vitB1:0.05, vitB2:0.38, vitC:0, vitD:3.8 },
+  { name:"卵白", alias:["白身","白身卵"], category:"卵類",
+    energy:44, water:87.9, protein:10.5, fat:0, carbs:0.5, fiber:0, salt:0.5,
+    calcium:10, iron:0.1, vitA:0, vitB1:0, vitB2:0.35, vitC:0, vitD:0 },
+  { name:"卵黄", alias:["黄身","卵黄"], category:"卵類",
+    energy:336, water:48.2, protein:16.5, fat:33.5, carbs:0.1, fiber:0, salt:0.1,
+    calcium:140, iron:6.0, vitA:470, vitB1:0.21, vitB2:0.45, vitC:0, vitD:12 },
+
+  // ── 乳類 ──
+  { name:"牛乳（普通牛乳）", alias:["ミルク","全乳"], category:"乳類",
+    energy:61, water:87.4, protein:3.3, fat:3.8, carbs:4.8, fiber:0, salt:0.1,
+    calcium:110, iron:0, vitA:38, vitB1:0.04, vitB2:0.15, vitC:1, vitD:0.3 },
+  { name:"ヨーグルト（全脂無糖）", alias:["ヨーグルト","プレーンヨーグルト"], category:"乳類",
+    energy:56, water:87.7, protein:3.6, fat:3.0, carbs:4.9, fiber:0, salt:0.1,
+    calcium:120, iron:0, vitA:33, vitB1:0.04, vitB2:0.14, vitC:1, vitD:0.1 },
+  { name:"プロセスチーズ", alias:["チーズ","スライスチーズ"], category:"乳類",
+    energy:313, water:45.0, protein:22.7, fat:26.0, carbs:1.3, fiber:0, salt:2.8,
+    calcium:630, iron:0.3, vitA:240, vitB1:0.03, vitB2:0.38, vitC:0, vitD:0.3 },
+  { name:"カマンベールチーズ", alias:["カマンベール"], category:"乳類",
+    energy:291, water:51.8, protein:19.1, fat:24.7, carbs:0.9, fiber:0, salt:2.0,
+    calcium:460, iron:0.2, vitA:240, vitB1:0.03, vitB2:0.48, vitC:0, vitD:0.4 },
+  { name:"バター（有塩）", alias:["バター"], category:"乳類",
+    energy:700, water:16.2, protein:0.5, fat:81.0, carbs:0.2, fiber:0, salt:1.9,
+    calcium:15, iron:0.1, vitA:500, vitB1:0, vitB2:0.03, vitC:0, vitD:0.7 },
+
+  // ── 豆類・大豆製品 ──
+  { name:"木綿豆腐", alias:["豆腐","とうふ"], category:"豆類",
+    energy:72, water:85.9, protein:7.0, fat:4.9, carbs:1.5, fiber:0.4, salt:0,
+    calcium:93, iron:1.5, vitA:0, vitB1:0.09, vitB2:0.04, vitC:0, vitD:0 },
+  { name:"絹ごし豆腐", alias:["絹豆腐"], category:"豆類",
+    energy:56, water:89.4, protein:5.3, fat:3.5, carbs:2.0, fiber:0.3, salt:0,
+    calcium:75, iron:1.2, vitA:0, vitB1:0.1, vitB2:0.04, vitC:0, vitD:0 },
+  { name:"納豆", alias:["なっとう"], category:"豆類",
+    energy:184, water:59.5, protein:16.5, fat:10.0, carbs:12.1, fiber:6.7, salt:0,
+    calcium:90, iron:3.3, vitA:0, vitB1:0.07, vitB2:0.56, vitC:0, vitD:0 },
+  { name:"大豆（ゆで）", alias:["大豆","ゆで大豆"], category:"豆類",
+    energy:163, water:63.5, protein:14.8, fat:9.8, carbs:8.4, fiber:7.0, salt:0,
+    calcium:70, iron:2.2, vitA:1, vitB1:0.22, vitB2:0.09, vitC:0, vitD:0 },
+  { name:"油揚げ", alias:["あぶらあげ"], category:"豆類",
+    energy:377, water:44.0, protein:14.5, fat:34.4, carbs:0.4, fiber:1.3, salt:0,
+    calcium:240, iron:3.2, vitA:0, vitB1:0.05, vitB2:0.03, vitC:0, vitD:0 },
+  { name:"味噌（米みそ・淡色辛みそ）", alias:["みそ","味噌","信州味噌"], category:"調味料・豆類",
+    energy:182, water:43.0, protein:12.5, fat:6.0, carbs:21.9, fiber:4.9, salt:12.4,
+    calcium:100, iron:3.4, vitA:0, vitB1:0.05, vitB2:0.1, vitC:0, vitD:0 },
+  { name:"豆乳（無調整）", alias:["ソイミルク","豆乳"], category:"豆類",
+    energy:44, water:91.0, protein:3.6, fat:2.0, carbs:3.1, fiber:0.2, salt:0,
+    calcium:15, iron:1.2, vitA:0, vitB1:0.06, vitB2:0.02, vitC:0, vitD:0 },
+
+  // ── 野菜類 ──
+  { name:"キャベツ", alias:["キャベツ","甘藍"], category:"野菜類",
+    energy:21, water:92.7, protein:1.3, fat:0.2, carbs:5.2, fiber:1.8, salt:0,
+    calcium:40, iron:0.3, vitA:4, vitB1:0.04, vitB2:0.03, vitC:41, vitD:0 },
+  { name:"ほうれん草（生）", alias:["ほうれんそう","ほうれん草"], category:"野菜類",
+    energy:18, water:92.4, protein:2.2, fat:0.4, carbs:3.1, fiber:2.8, salt:0,
+    calcium:49, iron:2.0, vitA:350, vitB1:0.11, vitB2:0.2, vitC:35, vitD:0 },
+  { name:"にんじん（生）", alias:["人参","ニンジン"], category:"野菜類",
+    energy:36, water:89.5, protein:0.7, fat:0.1, carbs:8.7, fiber:2.8, salt:0.1,
+    calcium:28, iron:0.2, vitA:720, vitB1:0.07, vitB2:0.06, vitC:6, vitD:0 },
+  { name:"じゃがいも（生）", alias:["じゃがいも","馬鈴薯","ポテト"], category:"野菜類",
+    energy:59, water:79.8, protein:1.8, fat:0.1, carbs:17.3, fiber:8.9, salt:0,
+    calcium:3, iron:0.4, vitA:0, vitB1:0.09, vitB2:0.03, vitC:28, vitD:0 },
+  { name:"トマト（生）", alias:["トマト","とまと"], category:"野菜類",
+    energy:20, water:94.0, protein:0.7, fat:0.1, carbs:4.7, fiber:1.0, salt:0,
+    calcium:7, iron:0.2, vitA:45, vitB1:0.05, vitB2:0.02, vitC:15, vitD:0 },
+  { name:"たまねぎ（生）", alias:["玉ねぎ","オニオン","玉葱"], category:"野菜類",
+    energy:33, water:90.1, protein:1.0, fat:0.1, carbs:8.4, fiber:1.5, salt:0,
+    calcium:17, iron:0.2, vitA:1, vitB1:0.03, vitB2:0.01, vitC:8, vitD:0 },
+  { name:"ブロッコリー（生）", alias:["ブロッコリ"], category:"野菜類",
+    energy:33, water:89.0, protein:4.3, fat:0.5, carbs:6.6, fiber:5.1, salt:0.1,
+    calcium:38, iron:1.0, vitA:67, vitB1:0.17, vitB2:0.23, vitC:120, vitD:0 },
+  { name:"なす（生）", alias:["ナス","茄子","茄"], category:"野菜類",
+    energy:18, water:93.2, protein:1.1, fat:0.1, carbs:4.9, fiber:2.2, salt:0,
+    calcium:18, iron:0.3, vitA:1, vitB1:0.05, vitB2:0.05, vitC:4, vitD:0 },
+  { name:"きゅうり（生）", alias:["キュウリ","胡瓜"], category:"野菜類",
+    energy:13, water:95.4, protein:1.0, fat:0.1, carbs:3.0, fiber:1.1, salt:0,
+    calcium:26, iron:0.3, vitA:28, vitB1:0.03, vitB2:0.03, vitC:14, vitD:0 },
+  { name:"ピーマン（生）", alias:["ピーマン","パプリカ（緑）"], category:"野菜類",
+    energy:20, water:93.4, protein:0.9, fat:0.2, carbs:5.1, fiber:2.3, salt:0,
+    calcium:11, iron:0.4, vitA:33, vitB1:0.03, vitB2:0.03, vitC:76, vitD:0 },
+  { name:"かぼちゃ（西洋かぼちゃ）", alias:["南瓜","カボチャ"], category:"野菜類",
+    energy:91, water:76.2, protein:1.9, fat:0.3, carbs:20.6, fiber:3.5, salt:0,
+    calcium:15, iron:0.5, vitA:330, vitB1:0.07, vitB2:0.09, vitC:43, vitD:0 },
+  { name:"大根（生）", alias:["だいこん","ダイコン","ラディッシュ"], category:"野菜類",
+    energy:15, water:94.6, protein:0.5, fat:0.1, carbs:4.1, fiber:1.4, salt:0,
+    calcium:24, iron:0.2, vitA:0, vitB1:0.02, vitB2:0.01, vitC:11, vitD:0 },
+  { name:"長ねぎ（生）", alias:["ねぎ","ネギ","葱"], category:"野菜類",
+    energy:28, water:91.2, protein:1.4, fat:0.1, carbs:7.2, fiber:2.5, salt:0,
+    calcium:36, iron:0.3, vitA:83, vitB1:0.05, vitB2:0.04, vitC:14, vitD:0 },
+  { name:"アスパラガス（生）", alias:["アスパラ"], category:"野菜類",
+    energy:21, water:92.6, protein:2.6, fat:0.2, carbs:3.9, fiber:1.8, salt:0,
+    calcium:19, iron:0.7, vitA:31, vitB1:0.14, vitB2:0.15, vitC:15, vitD:0 },
+  { name:"さつまいも（生）", alias:["サツマイモ","甘藷","いも"], category:"野菜類",
+    energy:126, water:66.1, protein:1.2, fat:0.2, carbs:31.5, fiber:2.2, salt:0,
+    calcium:40, iron:0.6, vitA:0, vitB1:0.1, vitB2:0.04, vitC:25, vitD:0 },
+  { name:"ごぼう（生）", alias:["牛蒡","ゴボウ"], category:"野菜類",
+    energy:58, water:81.7, protein:1.8, fat:0.1, carbs:15.4, fiber:5.7, salt:0,
+    calcium:46, iron:0.7, vitA:0, vitB1:0.05, vitB2:0.04, vitC:3, vitD:0 },
+
+  // ── きのこ類 ──
+  { name:"しいたけ（生）", alias:["椎茸","シイタケ"], category:"きのこ類",
+    energy:18, water:90.3, protein:3.0, fat:0.4, carbs:6.4, fiber:4.2, salt:0,
+    calcium:1, iron:0.3, vitA:0, vitB1:0.1, vitB2:0.2, vitC:4, vitD:0.4 },
+  { name:"えのきたけ（生）", alias:["えのき","エノキ","えのきだけ"], category:"きのこ類",
+    energy:22, water:88.6, protein:2.7, fat:0.2, carbs:7.6, fiber:3.9, salt:0,
+    calcium:0, iron:1.1, vitA:0, vitB1:0.24, vitB2:0.17, vitC:0, vitD:0.9 },
+  { name:"まいたけ（生）", alias:["舞茸","マイタケ"], category:"きのこ類",
+    energy:16, water:92.7, protein:2.0, fat:0.5, carbs:4.4, fiber:3.5, salt:0,
+    calcium:1, iron:0.2, vitA:0, vitB1:0.09, vitB2:0.19, vitC:0, vitD:4.9 },
+
+  // ── 果実類 ──
+  { name:"りんご（生）", alias:["林檎","アップル"], category:"果実類",
+    energy:53, water:85.3, protein:0.1, fat:0.2, carbs:14.1, fiber:1.4, salt:0,
+    calcium:4, iron:0.1, vitA:3, vitB1:0.02, vitB2:0.01, vitC:6, vitD:0 },
+  { name:"バナナ（生）", alias:["banana","ばなな"], category:"果実類",
+    energy:93, water:75.4, protein:1.1, fat:0.2, carbs:22.5, fiber:1.1, salt:0,
+    calcium:6, iron:0.3, vitA:5, vitB1:0.05, vitB2:0.04, vitC:16, vitD:0 },
+  { name:"みかん（生）", alias:["蜜柑","温州みかん","うんしゅうみかん"], category:"果実類",
+    energy:45, water:86.7, protein:0.7, fat:0.1, carbs:12.0, fiber:1.0, salt:0,
+    calcium:21, iron:0.2, vitA:92, vitB1:0.09, vitB2:0.03, vitC:32, vitD:0 },
+  { name:"いちご（生）", alias:["苺","ストロベリー"], category:"果実類",
+    energy:31, water:90.0, protein:0.9, fat:0.1, carbs:8.5, fiber:1.4, salt:0,
+    calcium:17, iron:0.3, vitA:1, vitB1:0.03, vitB2:0.04, vitC:62, vitD:0 },
+  { name:"ぶどう（生）", alias:["葡萄","グレープ"], category:"果実類",
+    energy:58, water:83.5, protein:0.4, fat:0.1, carbs:15.7, fiber:0.5, salt:0,
+    calcium:6, iron:0.1, vitA:1, vitB1:0.04, vitB2:0.01, vitC:2, vitD:0 },
+  { name:"もも（生）", alias:["桃","ピーチ"], category:"果実類",
+    energy:38, water:88.7, protein:0.6, fat:0.1, carbs:10.2, fiber:1.3, salt:0,
+    calcium:4, iron:0.1, vitA:4, vitB1:0.01, vitB2:0.01, vitC:8, vitD:0 },
+  { name:"なし（生）", alias:["梨","和梨"], category:"果実類",
+    energy:38, water:88.0, protein:0.3, fat:0.1, carbs:11.3, fiber:0.9, salt:0,
+    calcium:2, iron:0, vitA:0, vitB1:0.02, vitB2:0.01, vitC:3, vitD:0 },
+  { name:"すいか（生）", alias:["西瓜","スイカ"], category:"果実類",
+    energy:37, water:89.6, protein:0.6, fat:0.1, carbs:9.5, fiber:0.3, salt:0,
+    calcium:4, iron:0.2, vitA:69, vitB1:0.03, vitB2:0.02, vitC:10, vitD:0 },
+  { name:"キウイフルーツ（生）", alias:["キウイ","キウィ"], category:"果実類",
+    energy:51, water:84.7, protein:1.0, fat:0.1, carbs:13.5, fiber:2.5, salt:0,
+    calcium:26, iron:0.3, vitA:4, vitB1:0.01, vitB2:0.02, vitC:69, vitD:0 },
+  { name:"アボカド", alias:["アボガド"], category:"果実類",
+    energy:176, water:71.3, protein:2.1, fat:17.5, carbs:7.9, fiber:5.6, salt:0,
+    calcium:9, iron:0.7, vitA:7, vitB1:0.1, vitB2:0.21, vitC:15, vitD:0 },
+
+  // ── 調味料・油脂類 ──
+  { name:"醤油（濃口）", alias:["しょうゆ","濃口醤油","醤油"], category:"調味料",
+    energy:71, water:66.7, protein:7.7, fat:0, carbs:10.1, fiber:0, salt:14.5,
+    calcium:20, iron:1.7, vitA:0, vitB1:0.05, vitB2:0.17, vitC:0, vitD:0 },
+  { name:"オリーブ油", alias:["オリーブオイル"], category:"油脂類",
+    energy:894, water:0.2, protein:0, fat:99.7, carbs:0, fiber:0, salt:0,
+    calcium:0, iron:0.2, vitA:0, vitB1:0, vitB2:0, vitC:0, vitD:0 },
+  { name:"サラダ油", alias:["植物油","料理油","菜種油"], category:"油脂類",
+    energy:889, water:0.1, protein:0, fat:99.9, carbs:0, fiber:0, salt:0,
+    calcium:0, iron:0, vitA:0, vitB1:0, vitB2:0, vitC:0, vitD:0 },
+
+  // ── 飲料 ──
+  { name:"コーヒー（浸出液）", alias:["コーヒー","珈琲"], category:"飲料類",
+    energy:3, water:98.6, protein:0.2, fat:0, carbs:0.7, fiber:0, salt:0,
+    calcium:2, iron:0, vitA:0, vitB1:0, vitB2:0.01, vitC:0, vitD:0 },
+  { name:"緑茶（浸出液）", alias:["緑茶","お茶","煎茶"], category:"飲料類",
+    energy:2, water:99.4, protein:0.2, fat:0, carbs:0.3, fiber:0, salt:0,
+    calcium:3, iron:0.2, vitA:0, vitB1:0, vitB2:0.05, vitC:6, vitD:0 },
+  { name:"オレンジジュース（濃縮還元）", alias:["オレンジジュース","みかんジュース","OJ"], category:"飲料類",
+    energy:41, water:88.8, protein:0.7, fat:0.1, carbs:10.0, fiber:0.3, salt:0,
+    calcium:9, iron:0.2, vitA:7, vitB1:0.07, vitB2:0.01, vitC:42, vitD:0 },
+
+  // ── 菓子・加工食品 ──
+  { name:"板チョコ（ミルク）", alias:["チョコレート","チョコ","板チョコ"], category:"菓子類",
+    energy:550, water:0.9, protein:6.9, fat:34.1, carbs:55.8, fiber:3.9, salt:0.1,
+    calcium:240, iron:2.4, vitA:24, vitB1:0.07, vitB2:0.27, vitC:0, vitD:1 },
+  { name:"ポテトチップス", alias:["ポテチ","チップス"], category:"菓子類",
+    energy:541, water:2.0, protein:4.7, fat:35.2, carbs:54.7, fiber:4.2, salt:1.0,
+    calcium:17, iron:1.3, vitA:0, vitB1:0.14, vitB2:0.05, vitC:14, vitD:0 },
+
+  // ── 増補2023年版 追加食品 ──
+  // 穀類（追加）
+  { name:"オートミール", alias:["オーツ麦","ロールドオーツ"], category:"穀類",
+    energy:350, water:10.0, protein:13.7, fat:5.7, carbs:69.1, fiber:9.4, salt:0,
+    calcium:47, iron:3.9, vitA:0, vitB1:0.20, vitB2:0.08, vitC:0, vitD:0 },
+  { name:"全粒粉パン", alias:["ホールウィートブレッド","全粒パン"], category:"穀類",
+    energy:220, water:40.0, protein:9.5, fat:3.5, carbs:43.1, fiber:4.5, salt:1.2,
+    calcium:28, iron:1.4, vitA:0, vitB1:0.14, vitB2:0.07, vitC:0, vitD:0 },
+  { name:"ライ麦パン", alias:["ライ麦食パン","ライブレッド"], category:"穀類",
+    energy:224, water:37.0, protein:8.4, fat:2.2, carbs:47.1, fiber:5.6, salt:1.3,
+    calcium:27, iron:1.4, vitA:0, vitB1:0.16, vitB2:0.06, vitC:0, vitD:0 },
+  { name:"米粉パン", alias:["グルテンフリーパン","こめこパン"], category:"穀類",
+    energy:231, water:39.0, protein:3.7, fat:2.8, carbs:50.3, fiber:0.8, salt:0.9,
+    calcium:14, iron:0.2, vitA:0, vitB1:0.04, vitB2:0.02, vitC:0, vitD:0 },
+
+  // 肉類（追加）
+  { name:"鶏ささみ", alias:["ささみ","笹身"], category:"肉類",
+    energy:98, water:75.0, protein:23.9, fat:0.8, carbs:0, fiber:0, salt:0.1,
+    calcium:4, iron:0.3, vitA:3, vitB1:0.09, vitB2:0.11, vitC:3, vitD:0.1 },
+  { name:"ラム肉（もも）", alias:["ラム","羊肉","マトン"], category:"肉類",
+    energy:164, water:67.8, protein:20.0, fat:12.0, carbs:0.2, fiber:0, salt:0.1,
+    calcium:7, iron:2.0, vitA:4, vitB1:0.13, vitB2:0.27, vitC:1, vitD:0 },
+  { name:"鴨肉", alias:["鴨","かも肉","ダック"], category:"肉類",
+    energy:333, water:54.6, protein:14.2, fat:29.0, carbs:0.1, fiber:0, salt:0.1,
+    calcium:5, iron:2.6, vitA:70, vitB1:0.24, vitB2:0.35, vitC:2, vitD:1.4 },
+  { name:"豚レバー", alias:["レバー","豚レバー","豚肝臓"], category:"肉類",
+    energy:114, water:72.7, protein:20.4, fat:3.4, carbs:2.5, fiber:0, salt:0.1,
+    calcium:6, iron:13.0, vitA:13000, vitB1:0.34, vitB2:3.60, vitC:20, vitD:1.3 },
+  { name:"鶏レバー", alias:["チキンレバー","鶏肝臓"], category:"肉類",
+    energy:100, water:75.5, protein:18.9, fat:3.1, carbs:0.6, fiber:0, salt:0.1,
+    calcium:9, iron:9.0, vitA:14000, vitB1:0.38, vitB2:1.80, vitC:20, vitD:0.2 },
+
+  // 魚介類（追加）
+  { name:"いわし（生）", alias:["鰯","マイワシ"], category:"魚介類",
+    energy:156, water:68.2, protein:19.2, fat:9.2, carbs:0.2, fiber:0, salt:0.3,
+    calcium:74, iron:2.1, vitA:8, vitB1:0.03, vitB2:0.39, vitC:0, vitD:32 },
+  { name:"ほたて貝（生）", alias:["帆立","ホタテ","ホタテ貝"], category:"魚介類",
+    energy:66, water:82.3, protein:13.5, fat:0.9, carbs:3.5, fiber:0, salt:0.5,
+    calcium:22, iron:2.2, vitA:7, vitB1:0.04, vitB2:0.11, vitC:2, vitD:0 },
+  { name:"かき（生）", alias:["牡蠣","カキ"], category:"魚介類",
+    energy:58, water:85.0, protein:6.9, fat:2.2, carbs:4.9, fiber:0, salt:1.4,
+    calcium:88, iron:2.1, vitA:24, vitB1:0.07, vitB2:0.14, vitC:3, vitD:0 },
+  { name:"さわら（生）", alias:["鰆","サワラ"], category:"魚介類",
+    energy:161, water:68.6, protein:20.1, fat:9.7, carbs:0.1, fiber:0, salt:0.2,
+    calcium:13, iron:0.8, vitA:12, vitB1:0.09, vitB2:0.35, vitC:2, vitD:7.0 },
+  { name:"ししゃも（生）", alias:["柳葉魚","シシャモ"], category:"魚介類",
+    energy:152, water:70.6, protein:15.6, fat:8.8, carbs:2.8, fiber:0, salt:0.6,
+    calcium:330, iron:1.2, vitA:44, vitB1:0.01, vitB2:0.28, vitC:0, vitD:4 },
+  { name:"うなぎ（蒲焼き）", alias:["鰻","ウナギ","蒲焼"], category:"魚介類",
+    energy:285, water:50.5, protein:23.0, fat:21.0, carbs:3.1, fiber:0, salt:1.3,
+    calcium:150, iron:0.8, vitA:1500, vitB1:0.75, vitB2:0.74, vitC:0, vitD:8.0 },
+
+  // 野菜類（追加）
+  { name:"小松菜（生）", alias:["こまつな","コマツナ"], category:"野菜類",
+    energy:13, water:94.1, protein:1.5, fat:0.2, carbs:2.4, fiber:1.9, salt:0,
+    calcium:170, iron:2.8, vitA:260, vitB1:0.09, vitB2:0.13, vitC:39, vitD:0 },
+  { name:"水菜（生）", alias:["みずな","ミズナ"], category:"野菜類",
+    energy:22, water:91.4, protein:2.2, fat:0.4, carbs:4.8, fiber:3.0, salt:0,
+    calcium:210, iron:2.1, vitA:130, vitB1:0.08, vitB2:0.15, vitC:55, vitD:0 },
+  { name:"チンゲン菜（生）", alias:["青梗菜","チンゲンサイ"], category:"野菜類",
+    energy:9, water:96.0, protein:0.6, fat:0.1, carbs:2.0, fiber:1.2, salt:0.1,
+    calcium:100, iron:1.1, vitA:200, vitB1:0.03, vitB2:0.07, vitC:24, vitD:0 },
+  { name:"セロリ（生）", alias:["セロリー","セルリー"], category:"野菜類",
+    energy:12, water:94.7, protein:0.4, fat:0.1, carbs:3.2, fiber:1.5, salt:0.1,
+    calcium:39, iron:0.2, vitA:4, vitB1:0.03, vitB2:0.03, vitC:7, vitD:0 },
+  { name:"パプリカ・赤（生）", alias:["赤パプリカ","ピーマン赤","レッドパプリカ"], category:"野菜類",
+    energy:27, water:91.5, protein:1.0, fat:0.2, carbs:7.2, fiber:1.6, salt:0,
+    calcium:7, iron:0.4, vitA:88, vitB1:0.06, vitB2:0.14, vitC:170, vitD:0 },
+  { name:"パプリカ・黄（生）", alias:["黄パプリカ","ピーマン黄","イエローパプリカ"], category:"野菜類",
+    energy:26, water:92.0, protein:0.8, fat:0.2, carbs:6.6, fiber:1.3, salt:0,
+    calcium:8, iron:0.3, vitA:11, vitB1:0.04, vitB2:0.03, vitC:150, vitD:0 },
+  { name:"モロヘイヤ（生）", alias:["モロヘイヤ"], category:"野菜類",
+    energy:36, water:86.1, protein:4.8, fat:0.5, carbs:6.3, fiber:5.9, salt:0,
+    calcium:260, iron:1.0, vitA:840, vitB1:0.18, vitB2:0.42, vitC:65, vitD:0 },
+  { name:"れんこん（生）", alias:["蓮根","ハス","レンコン"], category:"野菜類",
+    energy:66, water:81.5, protein:1.9, fat:0.1, carbs:15.5, fiber:2.0, salt:0,
+    calcium:20, iron:0.5, vitA:0, vitB1:0.10, vitB2:0.01, vitC:48, vitD:0 },
+  { name:"もやし（緑豆）", alias:["もやし","モヤシ","緑豆もやし"], category:"野菜類",
+    energy:14, water:95.4, protein:1.7, fat:0.1, carbs:2.6, fiber:1.3, salt:0,
+    calcium:10, iron:0.3, vitA:1, vitB1:0.04, vitB2:0.05, vitC:8, vitD:0 },
+  { name:"にら（生）", alias:["韮","ニラ"], category:"野菜類",
+    energy:18, water:92.6, protein:1.7, fat:0.3, carbs:4.0, fiber:2.7, salt:0,
+    calcium:48, iron:0.7, vitA:290, vitB1:0.06, vitB2:0.13, vitC:19, vitD:0 },
+  { name:"オクラ（生）", alias:["オクラ","秋葵"], category:"野菜類",
+    energy:26, water:90.2, protein:2.1, fat:0.2, carbs:6.6, fiber:5.0, salt:0,
+    calcium:92, iron:0.5, vitA:56, vitB1:0.09, vitB2:0.09, vitC:11, vitD:0 },
+  { name:"そら豆（ゆで）", alias:["空豆","ソラマメ"], category:"野菜類",
+    energy:112, water:71.3, protein:10.5, fat:0.2, carbs:16.9, fiber:4.0, salt:0,
+    calcium:22, iron:2.1, vitA:2, vitB1:0.23, vitB2:0.20, vitC:18, vitD:0 },
+  { name:"枝豆（ゆで）", alias:["えだまめ","エダマメ"], category:"野菜類",
+    energy:118, water:71.7, protein:11.5, fat:6.1, carbs:8.9, fiber:4.6, salt:0,
+    calcium:76, iron:2.7, vitA:22, vitB1:0.24, vitB2:0.13, vitC:15, vitD:0 },
+
+  // きのこ類（追加）
+  { name:"エリンギ（生）", alias:["エリンギ","白霊茸"], category:"きのこ類",
+    energy:19, water:90.2, protein:2.8, fat:0.4, carbs:6.0, fiber:3.4, salt:0,
+    calcium:0, iron:0.3, vitA:0, vitB1:0.11, vitB2:0.22, vitC:0, vitD:1.2 },
+  { name:"なめこ（ゆで）", alias:["なめこ","ナメコ"], category:"きのこ類",
+    energy:14, water:93.9, protein:1.1, fat:0.1, carbs:4.1, fiber:2.7, salt:0,
+    calcium:6, iron:0.4, vitA:0, vitB1:0.04, vitB2:0.07, vitC:0, vitD:0.2 },
+
+  // 海藻類（追加）
+  { name:"わかめ（生）", alias:["若布","ワカメ"], category:"海藻類",
+    energy:16, water:89.0, protein:1.9, fat:0.2, carbs:5.6, fiber:3.6, salt:1.5,
+    calcium:100, iron:0.7, vitA:39, vitB1:0.08, vitB2:0.18, vitC:15, vitD:0 },
+  { name:"のり（焼きのり）", alias:["海苔","焼海苔","のり"], category:"海藻類",
+    energy:188, water:2.3, protein:41.4, fat:3.7, carbs:44.3, fiber:36.0, salt:1.3,
+    calcium:280, iron:11.4, vitA:2300, vitB1:0.69, vitB2:2.33, vitC:210, vitD:0 },
+  { name:"ひじき（乾燥）", alias:["鹿尾菜","ヒジキ"], category:"海藻類",
+    energy:149, water:6.5, protein:10.6, fat:1.5, carbs:58.4, fiber:51.8, salt:4.7,
+    calcium:1000, iron:6.2, vitA:0, vitB1:0.09, vitB2:0.42, vitC:0, vitD:0 },
+  { name:"昆布（素干し）", alias:["こんぶ","コンブ","海帯"], category:"海藻類",
+    energy:138, water:9.5, protein:8.2, fat:1.2, carbs:61.5, fiber:27.1, salt:7.3,
+    calcium:710, iron:3.9, vitA:0, vitB1:0.48, vitB2:0.35, vitC:25, vitD:0 },
+
+  // 果実類（追加）
+  { name:"グレープフルーツ（生）", alias:["グレープフルーツ"], category:"果実類",
+    energy:40, water:89.0, protein:0.9, fat:0.1, carbs:9.6, fiber:0.6, salt:0,
+    calcium:15, iron:0.1, vitA:0, vitB1:0.07, vitB2:0.03, vitC:36, vitD:0 },
+  { name:"レモン（果汁）", alias:["レモン汁","レモン"], category:"果実類",
+    energy:24, water:90.5, protein:0.4, fat:0.2, carbs:8.6, fiber:0.4, salt:0,
+    calcium:7, iron:0.1, vitA:0, vitB1:0.03, vitB2:0.01, vitC:50, vitD:0 },
+  { name:"マンゴー（生）", alias:["マンゴ","芒果"], category:"果実類",
+    energy:68, water:82.0, protein:0.6, fat:0.1, carbs:17.0, fiber:1.3, salt:0,
+    calcium:15, iron:0.2, vitA:51, vitB1:0.04, vitB2:0.07, vitC:20, vitD:0 },
+  { name:"パイナップル（生）", alias:["パイン","パイナップル"], category:"果実類",
+    energy:54, water:85.2, protein:0.6, fat:0.1, carbs:13.7, fiber:1.5, salt:0,
+    calcium:11, iron:0.2, vitA:4, vitB1:0.08, vitB2:0.02, vitC:27, vitD:0 },
+  { name:"ブルーベリー（生）", alias:["ブルーベリー"], category:"果実類",
+    energy:49, water:86.4, protein:0.5, fat:0.1, carbs:12.9, fiber:3.3, salt:0,
+    calcium:8, iron:0.2, vitA:8, vitB1:0.03, vitB2:0.03, vitC:9, vitD:0 },
+  { name:"さくらんぼ（生）", alias:["桜桃","チェリー","サクランボ"], category:"果実類",
+    energy:64, water:83.1, protein:1.0, fat:0.2, carbs:15.2, fiber:1.2, salt:0,
+    calcium:13, iron:0.3, vitA:12, vitB1:0.03, vitB2:0.03, vitC:10, vitD:0 },
+
+  // 豆類（追加）
+  { name:"ひよこ豆（ゆで）", alias:["ガルバンゾー","チックピー","ひよこ豆"], category:"豆類",
+    energy:171, water:59.6, protein:9.5, fat:2.5, carbs:27.4, fiber:11.6, salt:0,
+    calcium:45, iron:2.6, vitA:0, vitB1:0.16, vitB2:0.07, vitC:0, vitD:0 },
+  { name:"レンズ豆（ゆで）", alias:["レンズ豆","レンティル"], category:"豆類",
+    energy:119, water:68.7, protein:9.7, fat:0.8, carbs:20.7, fiber:9.4, salt:0,
+    calcium:22, iron:3.0, vitA:0, vitB1:0.18, vitB2:0.07, vitC:0, vitD:0 },
+  { name:"小豆（ゆで）", alias:["あずき","アズキ"], category:"豆類",
+    energy:143, water:63.9, protein:8.9, fat:1.0, carbs:25.6, fiber:8.7, salt:0,
+    calcium:30, iron:1.9, vitA:0, vitB1:0.08, vitB2:0.05, vitC:0, vitD:0 },
+  { name:"高野豆腐", alias:["凍り豆腐","こうや豆腐","凍み豆腐"], category:"豆類",
+    energy:496, water:7.2, protein:50.5, fat:34.1, carbs:4.2, fiber:2.5, salt:0,
+    calcium:630, iron:7.5, vitA:0, vitB1:0.08, vitB2:0.04, vitC:0, vitD:0 },
+
+  // 乳製品（追加）
+  { name:"モッツァレラチーズ", alias:["モッツァレラ","フレッシュチーズ"], category:"乳類",
+    energy:253, water:56.3, protein:18.4, fat:19.9, carbs:4.2, fiber:0, salt:0.5,
+    calcium:330, iron:0.1, vitA:150, vitB1:0.02, vitB2:0.30, vitC:0, vitD:0.2 },
+  { name:"クリームチーズ", alias:["クリームチーズ"], category:"乳類",
+    energy:313, water:55.5, protein:8.2, fat:33.0, carbs:2.3, fiber:0, salt:0.7,
+    calcium:70, iron:0.1, vitA:280, vitB1:0.02, vitB2:0.22, vitC:0, vitD:0.2 },
+  { name:"生クリーム（乳脂肪）", alias:["生クリーム","ホイップ","クリーム"], category:"乳類",
+    energy:404, water:49.9, protein:2.0, fat:45.0, carbs:3.1, fiber:0, salt:0.1,
+    calcium:60, iron:0.1, vitA:360, vitB1:0.02, vitB2:0.09, vitC:1, vitD:0.7 },
+
+  // ナッツ・種実類（追加）
+  { name:"アーモンド", alias:["アーモンドナッツ"], category:"種実類",
+    energy:608, water:4.7, protein:19.6, fat:51.8, carbs:21.7, fiber:11.0, salt:0,
+    calcium:250, iron:3.6, vitA:0, vitB1:0.03, vitB2:0.92, vitC:0, vitD:0 },
+  { name:"くるみ", alias:["クルミ","胡桃"], category:"種実類",
+    energy:713, water:3.1, protein:14.6, fat:68.8, carbs:13.6, fiber:7.5, salt:0,
+    calcium:85, iron:2.6, vitA:1, vitB1:0.26, vitB2:0.15, vitC:0, vitD:0 },
+  { name:"ピーナッツ（炒り）", alias:["落花生","ナッツ","ピーナッツ"], category:"種実類",
+    energy:596, water:2.5, protein:25.4, fat:49.6, carbs:19.6, fiber:7.4, salt:0,
+    calcium:50, iron:1.7, vitA:0, vitB1:0.24, vitB2:0.10, vitC:0, vitD:0 },
+  { name:"ごま（炒り）", alias:["胡麻","ゴマ","いりごま"], category:"種実類",
+    energy:605, water:1.6, protein:20.3, fat:54.2, carbs:20.6, fiber:12.6, salt:0,
+    calcium:1200, iron:9.9, vitA:0, vitB1:0.49, vitB2:0.23, vitC:0, vitD:0 },
+  { name:"かぼちゃの種", alias:["パンプキンシード"], category:"種実類",
+    energy:574, water:4.5, protein:26.5, fat:51.8, carbs:12.0, fiber:3.8, salt:0,
+    calcium:44, iron:6.5, vitA:0, vitB1:0.22, vitB2:0.19, vitC:0, vitD:0 },
+  { name:"カシューナッツ（炒り）", alias:["カシュー","カシューナッツ"], category:"種実類",
+    energy:591, water:3.2, protein:19.8, fat:47.6, carbs:26.7, fiber:6.7, salt:0.4,
+    calcium:38, iron:4.8, vitA:0, vitB1:0.54, vitB2:0.18, vitC:0, vitD:0 },
+
+  // 加工・調理食品（追加）
+  { name:"豆腐ハンバーグ", alias:["豆腐バーグ"], category:"加工食品",
+    energy:135, water:68.0, protein:8.5, fat:7.5, carbs:9.5, fiber:1.0, salt:0.8,
+    calcium:80, iron:1.2, vitA:15, vitB1:0.08, vitB2:0.10, vitC:3, vitD:0 },
+  { name:"焼き鳥（たれ）", alias:["やきとり","焼鳥"], category:"加工食品",
+    energy:177, water:60.3, protein:19.7, fat:7.3, carbs:8.0, fiber:0, salt:1.2,
+    calcium:14, iron:1.0, vitA:25, vitB1:0.07, vitB2:0.18, vitC:2, vitD:0.4 },
+  { name:"豚汁（汁物）", alias:["とん汁","とんじる","豚汁"], category:"加工食品",
+    energy:38, water:90.8, protein:2.1, fat:1.8, carbs:3.5, fiber:0.9, salt:0.8,
+    calcium:22, iron:0.3, vitA:34, vitB1:0.06, vitB2:0.04, vitC:3, vitD:0.1 },
+
+  // 調味料（追加）
+  { name:"めんつゆ（ストレート）", alias:["めんつゆ","そばつゆ"], category:"調味料",
+    energy:30, water:87.0, protein:1.6, fat:0, carbs:5.5, fiber:0, salt:3.0,
+    calcium:4, iron:0.2, vitA:0, vitB1:0.01, vitB2:0.02, vitC:0, vitD:0 },
+  { name:"ポン酢", alias:["ぽんず","ポン酢醤油"], category:"調味料",
+    energy:39, water:77.1, protein:2.7, fat:0.1, carbs:6.9, fiber:0, salt:5.5,
+    calcium:16, iron:0.3, vitA:0, vitB1:0.01, vitB2:0.02, vitC:4, vitD:0 },
+  { name:"マヨネーズ", alias:["マヨ"], category:"調味料",
+    energy:668, water:17.5, protein:1.5, fat:74.7, carbs:3.6, fiber:0, salt:2.0,
+    calcium:18, iron:0.4, vitA:55, vitB1:0.01, vitB2:0.05, vitC:0, vitD:1.6 },
+  { name:"ケチャップ", alias:["トマトケチャップ"], category:"調味料",
+    energy:106, water:66.4, protein:1.6, fat:0.2, carbs:25.9, fiber:1.7, salt:3.1,
+    calcium:19, iron:0.5, vitA:65, vitB1:0.08, vitB2:0.05, vitC:12, vitD:0 },
+  { name:"みりん（本みりん）", alias:["みりん","味醂"], category:"調味料",
+    energy:241, water:47.0, protein:0.3, fat:0, carbs:54.9, fiber:0, salt:0,
+    calcium:2, iron:0.1, vitA:0, vitB1:0, vitB2:0.01, vitC:0, vitD:0 },
+  { name:"砂糖（上白糖）", alias:["砂糖","白糖","グラニュー糖"], category:"調味料",
+    energy:384, water:0.7, protein:0, fat:0, carbs:99.3, fiber:0, salt:0,
+    calcium:1, iron:0, vitA:0, vitB1:0, vitB2:0, vitC:0, vitD:0 },
+];
+
+// ─── 検索・UI ───
+const input       = document.getElementById('foodInput');
+const gramInput   = document.getElementById('grams');
+const suggBox     = document.getElementById('suggestions');
+const resultBox   = document.getElementById('result');
+
+function normalize(s){ return s.replace(/\s+/g,'').toLowerCase(); }
+
+function matchFood(query) {
+  if (!query) return [];
+  const q = normalize(query);
+  const scored = [];
+  for (const f of FOODS) {
+    let score = 0;
+    const targets = [f.name, ...(f.alias||[])].map(normalize);
+    for (const t of targets) {
+      if (t === q)              { score = Math.max(score, 100); break; }
+      if (t.startsWith(q))     { score = Math.max(score, 80); }
+      else if (t.includes(q))  { score = Math.max(score, 60); }
+      else if (q.includes(t) && t.length >= 2) { score = Math.max(score, 40); }
+    }
+    if (score > 0) scored.push({ food: f, score });
+  }
+  return scored.sort((a,b) => b.score - a.score).map(s => s.food);
+}
+
+function showSuggestions(query) {
+  const matches = matchFood(query).slice(0,10);
+  if (!matches.length || !query) { suggBox.classList.add('hidden'); return; }
+  suggBox.innerHTML = '';
+  for (const f of matches) {
+    const li = document.createElement('li');
+    li.innerHTML = `${f.name} <span class="category">${f.category}</span>`;
+    li.onclick = () => { input.value = f.name; suggBox.classList.add('hidden'); showResult(f); };
+    suggBox.appendChild(li);
+  }
+  suggBox.classList.remove('hidden');
+}
+
+input.addEventListener('input', () => showSuggestions(input.value.trim()));
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { suggBox.classList.add('hidden'); doSearch(); }
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-box')) suggBox.classList.add('hidden');
+});
+
+function doSearch() {
+  const q = input.value.trim();
+  if (!q) return;
+  const matches = matchFood(q);
+  if (matches.length) showResult(matches[0]);
+  else showNotFound(q);
+}
+
+gramInput.addEventListener('change', () => {
+  const q = input.value.trim();
+  if (q) { const m = matchFood(q); if (m.length) showResult(m[0]); }
+});
+
+function r(v, grams) {
+  const val = v * grams / 100;
+  if (val === 0) return '0';
+  if (val < 0.1) return '微量';
+  if (val < 10)  return (Math.round(val * 10) / 10).toFixed(1);
+  return Math.round(val).toString();
+}
+
+function pct(v, grams, ref) {
+  const val = v * grams / 100;
+  const p = Math.round(val / ref * 100);
+  return Math.min(p, 100);
+}
+
+function showResult(food) {
+  const grams = parseFloat(gramInput.value) || 100;
+
+  resultBox.innerHTML = `
+    <div class="result-card">
+      <div class="result-header">
+        <h2>${food.name}</h2>
+        <div class="meta">${food.category}</div>
+        <div class="qty-note">${grams}g 当たりの栄養成分</div>
+      </div>
+
+      <div class="energy-box">
+        <div>
+          <div class="label">エネルギー</div>
+          <div class="value">${r(food.energy, grams)}</div>
+          <div class="unit">kcal</div>
+        </div>
+      </div>
+
+      <div class="macros">
+        <div class="macro-item">
+          <div class="m-label">たんぱく質</div>
+          <div class="m-value">${r(food.protein, grams)}</div>
+          <div class="m-unit">g</div>
+        </div>
+        <div class="macro-item">
+          <div class="m-label">脂　　質</div>
+          <div class="m-value">${r(food.fat, grams)}</div>
+          <div class="m-unit">g</div>
+        </div>
+        <div class="macro-item">
+          <div class="m-label">炭水化物</div>
+          <div class="m-value">${r(food.carbs, grams)}</div>
+          <div class="m-unit">g</div>
+        </div>
+      </div>
+
+      <div class="extra-row">
+        <div class="extra-item">
+          <span class="ei-name">食物繊維</span>
+          <span class="ei-value">${r(food.fiber, grams)} g</span>
+        </div>
+        <div class="extra-item">
+          <span class="ei-name">食塩相当量</span>
+          <span class="ei-value">${r(food.salt, grams)} g</span>
+        </div>
+        <div class="extra-item">
+          <span class="ei-name">水　　分</span>
+          <span class="ei-value">${r(food.water, grams)} g</span>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <div class="micro-title">ミネラル・ビタミン</div>
+        <div class="micro-grid">
+          <div class="micro-item"><span class="mi-name">カルシウム</span><span class="mi-value">${r(food.calcium, grams)} mg</span></div>
+          <div class="micro-item"><span class="mi-name">鉄</span><span class="mi-value">${r(food.iron, grams)} mg</span></div>
+          <div class="micro-item"><span class="mi-name">ビタミンA（RAE）</span><span class="mi-value">${food.vitA === 0 ? '0' : r(food.vitA, grams)} μg</span></div>
+          <div class="micro-item"><span class="mi-name">ビタミンD</span><span class="mi-value">${r(food.vitD, grams)} μg</span></div>
+          <div class="micro-item"><span class="mi-name">ビタミンB1</span><span class="mi-value">${r(food.vitB1, grams)} mg</span></div>
+          <div class="micro-item"><span class="mi-name">ビタミンB2</span><span class="mi-value">${r(food.vitB2, grams)} mg</span></div>
+          <div class="micro-item"><span class="mi-name">ビタミンC</span><span class="mi-value">${r(food.vitC, grams)} mg</span></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function showNotFound(q) {
+  resultBox.innerHTML = `
+    <div class="result-card not-found">
+      <strong>「${q}」</strong> に該当する食品が見つかりませんでした。<br>
+      別の名前や読み方でお試しください。
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
